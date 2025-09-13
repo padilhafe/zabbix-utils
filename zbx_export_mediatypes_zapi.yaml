@@ -1,0 +1,82 @@
+zabbix_export:
+  version: '7.0'
+  media_types:
+    - name: Z-API
+      type: WEBHOOK
+      parameters:
+        - name: id
+          value: ID_INSTANCIA
+        - name: i_token
+          value: TOKEN_INSTANCIA
+        - name: message
+          value: '{ALERT.MESSAGE}'
+        - name: phone
+          value: '{ALERT.SENDTO}'
+        - name: s_token
+          value: TOKEN_SEGURANCA
+      script: |
+        try {
+            Zabbix.Log(4, 'Z-API Webhook script started');
+        
+            var result = {
+                'tags': {
+                    'endpoint': 'Z-API Webhook'
+                }
+            },
+            params = JSON.parse(value),
+            url = 'https://api.z-api.io/instances/' + params.id + '/token/' + params.i_token + '/' + params.endpoint,
+            req = new HttpRequest(),
+            payload = {},
+            resp;
+        
+            Zabbix.Log(4, 'Z-API Webhook URL: ' + url);
+            req.addHeader('Content-Type: application/json');
+            req.addHeader('Client-Token: ' + params.s_token);
+        
+            payload.phone = params.phone;
+            payload.message = params.message;
+        
+            Zabbix.Log(4, 'Z-API Webhook Payload: ' + JSON.stringify(payload));
+        
+            resp = req.post(url, JSON.stringify(payload));
+        
+            Zabbix.Log(4, 'Z-API Webhook HTTP Status: ' + req.getStatus());
+            Zabbix.Log(4, 'Z-API Webhook Response: ' + resp);
+        
+            if (req.getStatus() != 200) {
+                throw 'Response code: ' + req.getStatus();
+            }
+        
+            if (resp) {
+                resp = JSON.parse(resp);
+            } else {
+                throw 'Empty response from server';
+            }
+        } catch (error) {
+            Zabbix.Log(4, 'Z-API Webhook issue creation failed json: ' + JSON.stringify(payload));
+            Zabbix.Log(4, 'Z-API Webhook issue creation failed: ' + error);
+        
+            result = {};
+        }
+        
+        return JSON.stringify(result);
+      message_templates:
+        - event_source: TRIGGERS
+          operation_mode: PROBLEM
+          subject: 'Problema: {EVENT.NAME}'
+          message: |
+            Problema iniciou as {EVENT.TIME} em {EVENT.DATE}
+            Título: {EVENT.NAME}
+            Host: {HOST.NAME}
+            Severidade: {EVENT.SEVERITY}
+            Dados extras: {EVENT.OPDATA}
+            ID: {EVENT.ID}
+        - event_source: TRIGGERS
+          operation_mode: RECOVERY
+          subject: 'Resolvido: {EVENT.NAME}'
+          message: |
+            Problema resolvido as {EVENT.RECOVERY.TIME} - {EVENT.RECOVERY.DATE}
+            Duração total: {EVENT.DURATION}
+            Host: {HOST.NAME}
+            Severidade: {EVENT.SEVERITY}
+            ID:  {EVENT.ID}
